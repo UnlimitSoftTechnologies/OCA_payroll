@@ -20,10 +20,8 @@ class TestPayrollAccount(common.TransactionCase):
 
         self.res_partner_bank = self.env["res.partner.bank"].create(
             {
-                "acc_number": "001-9876543-21",
+                "account_number": "001-9876543-21",
                 "partner_id": self.ref("base.res_partner_12"),
-                "acc_type": "bank",
-                "bank_id": self.ref("base.res_bank_1"),
             }
         )
 
@@ -34,10 +32,10 @@ class TestPayrollAccount(common.TransactionCase):
                 "children": 0.0,
                 "country_id": self.ref("base.in"),
                 "department_id": self.ref("hr.dep_rd"),
-                "gender": "male",
+                "sex": "male",
                 "marital": "single",
                 "name": "John",
-                "bank_account_id": self.res_partner_bank.id,
+                "bank_account_ids": [(6, 0, self.res_partner_bank.ids)],
             }
         )
 
@@ -81,13 +79,14 @@ class TestPayrollAccount(common.TransactionCase):
             }
         )
 
-        self.hr_contract_john = self.env["hr.contract"].create(
+        self.hr_contract_john = self.hr_employee_john.version_id
+        self.hr_contract_john.write(
             {
-                "date_end": fields.Date.to_string(datetime.now() + timedelta(days=365)),
-                "date_start": fields.Date.today(),
-                "name": "Contract for John",
+                "contract_date_end": fields.Date.to_string(
+                    datetime.now() + timedelta(days=365)
+                ),
+                "contract_date_start": fields.Date.today(),
                 "wage": 5000.0,
-                "employee_id": self.hr_employee_john.id,
                 "struct_id": self.hr_structure_softwaredeveloper.id,
                 "journal_id": self.account_journal.id,
             }
@@ -385,7 +384,7 @@ class TestPayrollAccount(common.TransactionCase):
     # Accounting entry life cycle
     # ------------------------------------------------------------------
     def _allow_cancelling_payslips(self):
-        self.env["ir.config_parameter"].sudo().set_param(
+        self.env["ir.config_parameter"].sudo().set_bool(
             "payroll.allow_cancel_payslips", True
         )
 
@@ -539,14 +538,15 @@ class TestPayrollAccount(common.TransactionCase):
 
     def _contract_without_journal(self, **vals):
         values = {
-            "name": "Contract for John without journal",
-            "date_start": fields.Date.today(),
+            "date_version": fields.Date.today() + timedelta(days=1),
+            "contract_date_start": self.hr_contract_john.contract_date_start,
+            "contract_date_end": self.hr_contract_john.contract_date_end,
             "wage": 5000.0,
             "employee_id": self.hr_employee_john.id,
             "struct_id": self.hr_structure_softwaredeveloper.id,
         }
         values.update(vals)
-        return self.env["hr.contract"].create(values)
+        return self.env["hr.version"].create(values)
 
     def test_hand_picked_journal_survives_a_contract_without_journal(self):
         """A journal chosen by hand is not swapped for the fallback journal
@@ -643,13 +643,11 @@ class TestPayrollAccount(common.TransactionCase):
         employee = self.env["hr.employee"].create(
             {"name": "Jane", "company_id": other_company.id}
         )
-        contract = self.env["hr.contract"].create(
+        contract = employee.version_id
+        contract.write(
             {
-                "name": "Contract for Jane",
-                "date_start": fields.Date.today(),
+                "contract_date_start": fields.Date.today(),
                 "wage": 5000.0,
-                "employee_id": employee.id,
-                "company_id": other_company.id,
                 "struct_id": self.hr_structure_softwaredeveloper.id,
             }
         )
@@ -766,13 +764,11 @@ class TestPayrollAccount(common.TransactionCase):
         employee = self.env["hr.employee"].create(
             {"name": "Jane", "company_id": other_company.id}
         )
-        contract = self.env["hr.contract"].create(
+        contract = employee.version_id
+        contract.write(
             {
-                "name": "Contract for Jane",
-                "date_start": fields.Date.today(),
+                "contract_date_start": fields.Date.today(),
                 "wage": 5000.0,
-                "employee_id": employee.id,
-                "company_id": other_company.id,
                 "struct_id": self.hr_structure_softwaredeveloper.id,
             }
         )
