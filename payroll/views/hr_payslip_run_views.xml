@@ -148,7 +148,7 @@
                         <button
                             name="action_open_payslips"
                             class="oe_stat_button"
-                            icon="fa-list-alt"
+                            icon="list_alt"
                             type="object"
                         >
                             <field
@@ -160,7 +160,7 @@
                         <button
                             name="%(action_get_batch_payslip_lines)d"
                             class="oe_stat_button"
-                            icon="fa-money"
+                            icon="payments"
                             type="action"
                             string="Payslip Lines"
                         />

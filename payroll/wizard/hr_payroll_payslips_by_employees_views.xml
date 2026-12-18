@@ -21,7 +21,7 @@
                 <separator colspan="4" />
                 <footer>
                     <button
-                        icon="fa-cogs"
+                        icon="build"
                         string="Generate"
                         name="compute_sheet"
                         type="object"
