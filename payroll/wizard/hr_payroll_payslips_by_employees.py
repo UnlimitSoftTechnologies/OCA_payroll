@@ -1,4 +1,4 @@
-from odoo import _, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 
@@ -9,6 +9,40 @@ class HrPayslipEmployees(models.TransientModel):
     employee_ids = fields.Many2many(
         "hr.employee", "hr_employee_group_rel", "payslip_id", "employee_id", "Employees"
     )
+
+    @api.model
+    def default_get(self, fields_list):
+        """Propose the employees of the payslip batch.
+
+        Employees with a contract running during the period of the batch, in the
+        company of the batch and, when the batch has a salary structure, with
+        that structure. The user can still add or remove employees.
+        """
+        res = super().default_get(fields_list)
+        run_id = self.env.context.get("active_id")
+        if (
+            "employee_ids" in fields_list
+            and run_id
+            and self.env.context.get("active_model", "hr.payslip.run")
+            == "hr.payslip.run"
+        ):
+            run = self.env["hr.payslip.run"].browse(run_id).exists()
+            if run:
+                domain = [
+                    ("employee_id", "!=", False),
+                    ("employee_id.active", "=", True),
+                    ("employee_id.company_id", "=", run.company_id.id),
+                    ("contract_date_start", "!=", False),
+                    ("contract_date_start", "<=", run.date_end),
+                    "|",
+                    ("contract_date_end", "=", False),
+                    ("contract_date_end", ">=", run.date_start),
+                ]
+                if run.struct_id:
+                    domain.append(("struct_id", "=", run.struct_id.id))
+                versions = self.env["hr.version"].search(domain)
+                res["employee_ids"] = [(6, 0, versions.employee_id.ids)]
+        return res
 
     def compute_sheet(self):
         payslips = self.env["hr.payslip"]

@@ -129,6 +129,34 @@ class TestPayslipFlow(TestPayslipBase):
             }
         )
 
+        # The wizard proposes the employees with a contract in the period
+        current_run = self.env["hr.payslip.run"].create(
+            {
+                "date_start": Date.today().replace(day=1),
+                "date_end": Date.today(),
+                "name": "Current period",
+            }
+        )
+        wizard = self.env["hr.payslip.employees"].with_context(
+            active_id=current_run.id, active_model="hr.payslip.run"
+        )
+        self.assertIn(
+            self.richard_emp.id, wizard.default_get(["employee_ids"])["employee_ids"][0][2]
+        )
+        # ... and only the ones with the structure of the batch, when it has one
+        current_run.struct_id = self.env["hr.payroll.structure"].create(
+            {"name": "Unused structure", "code": "UNUSED"}
+        )
+        self.assertNotIn(
+            self.richard_emp.id, wizard.default_get(["employee_ids"])["employee_ids"][0][2]
+        )
+        # a past period has no running contract
+        self.assertFalse(
+            wizard.with_context(active_id=payslip_run.id).default_get(["employee_ids"])[
+                "employee_ids"
+            ][0][2]
+        )
+
         # I create record for generating the payslip for this Payslip run.
         payslip_employee = self.env["hr.payslip.employees"].create(
             {"employee_ids": [(4, self.richard_emp.id)]}
