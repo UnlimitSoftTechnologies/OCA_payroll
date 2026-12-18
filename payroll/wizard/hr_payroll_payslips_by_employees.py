@@ -11,12 +11,19 @@ class HrPayslipEmployees(models.TransientModel):
     )
 
     @api.model
+    def _employees_in_batch(self, run):
+        """Employees that already have a payslip in the batch (rejected ones do
+        not count: they can be generated again)."""
+        return run.slip_ids.filtered(lambda slip: slip.state != "cancel").employee_id
+
+    @api.model
     def default_get(self, fields_list):
         """Propose the employees of the payslip batch.
 
         Employees with a contract running during the period of the batch, in the
         company of the batch and, when the batch has a salary structure, with
-        that structure. The user can still add or remove employees.
+        that structure. Employees that already have a payslip in the batch are not
+        proposed. The user can still add or remove employees.
         """
         res = super().default_get(fields_list)
         run_id = self.env.context.get("active_id")
@@ -41,7 +48,8 @@ class HrPayslipEmployees(models.TransientModel):
                 if run.struct_id:
                     domain.append(("struct_id", "=", run.struct_id.id))
                 versions = self.env["hr.version"].search(domain)
-                res["employee_ids"] = [(6, 0, versions.employee_id.ids)]
+                employees = versions.employee_id - self._employees_in_batch(run)
+                res["employee_ids"] = [(6, 0, employees.ids)]
         return res
 
     def compute_sheet(self):
@@ -59,7 +67,16 @@ class HrPayslipEmployees(models.TransientModel):
         struct_id = run_data.get("struct_id")
         if not data["employee_ids"]:
             raise UserError(_("You must select employee(s) to generate payslip(s)."))
-        for employee in self.env["hr.employee"].browse(data["employee_ids"]):
+        run = self.env["hr.payslip.run"].browse(active_id)
+        # Never duplicate the payslip of an employee that is already in the batch
+        employees = self.env["hr.employee"].browse(
+            data["employee_ids"]
+        ) - self._employees_in_batch(run)
+        if not employees:
+            raise UserError(
+                _("All the selected employees already have a payslip in this batch.")
+            )
+        for employee in employees:
             slip_data = self.env["hr.payslip"].get_payslip_vals(
                 from_date, to_date, employee.id, contract_id=False, struct_id=struct_id
             )

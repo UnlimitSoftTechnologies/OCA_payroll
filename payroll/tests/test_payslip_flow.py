@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+from odoo.exceptions import UserError
 from odoo.fields import Date
 from odoo.tests import Form
 
@@ -164,6 +165,21 @@ class TestPayslipFlow(TestPayslipBase):
 
         # I generate the payslip by clicking on Generat button wizard.
         payslip_employee.with_context(active_id=payslip_run.id).compute_sheet()
+        self.assertEqual(len(payslip_run.slip_ids), 1)
+
+        # Generating again must not duplicate the employees of the batch
+        with self.assertRaises(UserError):
+            payslip_employee.with_context(active_id=payslip_run.id).compute_sheet()
+        self.assertEqual(len(payslip_run.slip_ids), 1)
+        wizard_run = self.env["hr.payslip.employees"]
+        self.assertIn(
+            self.richard_emp, wizard_run._employees_in_batch(payslip_run)
+        )
+        # the employees already in the batch are not proposed again
+        proposed = wizard_run.with_context(
+            active_id=payslip_run.id, active_model="hr.payslip.run"
+        ).default_get(["employee_ids"])["employee_ids"][0][2]
+        self.assertNotIn(self.richard_emp.id, proposed)
 
         # I open Contribution Register and from there I print the Payslip Lines report.
         self.env["payslip.lines.contribution.register"].create(
