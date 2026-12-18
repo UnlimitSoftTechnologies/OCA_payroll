@@ -167,6 +167,35 @@ class TestPayslipFlow(TestPayslipBase):
         payslip_employee.with_context(active_id=payslip_run.id).compute_sheet()
         self.assertEqual(len(payslip_run.slip_ids), 1)
 
+        # The totals of the payslip and of the batch
+        slip = payslip_run.slip_ids
+        for field, code in (
+            ("gross_wage", "GROSS"),
+            ("total_deductions", "DED"),
+            ("net_wage", "NET"),
+        ):
+            expected = sum(
+                slip.line_ids.filtered(lambda l, c=code: l.category_id.code == c).mapped(
+                    "total"
+                )
+            )
+            self.assertAlmostEqual(slip[field], expected)
+        self.assertAlmostEqual(payslip_run.total_net, slip.net_wage)
+        self.assertAlmostEqual(payslip_run.total_gross, slip.gross_wage)
+        # Recompute all the payslips of the batch
+        lines_before = len(slip.line_ids)
+        payslip_run.action_recompute_payslips()
+        self.assertEqual(len(slip.line_ids), lines_before)
+        self.assertAlmostEqual(payslip_run.total_net, slip.net_wage)
+        with self.assertRaises(UserError):
+            self.env["hr.payslip.run"].create(
+                {
+                    "date_start": "2011-09-01",
+                    "date_end": "2011-09-30",
+                    "name": "Empty batch",
+                }
+            ).action_recompute_payslips()
+
         # Generating again must not duplicate the employees of the batch
         with self.assertRaises(UserError):
             payslip_employee.with_context(active_id=payslip_run.id).compute_sheet()

@@ -11,6 +11,11 @@
                 <field name="date_from" optional="show" decoration-bf="1" />
                 <field name="date_to" optional="show" decoration-bf="1" />
                 <field name="activity_ids" widget="list_activity" optional="show" />
+                <field name="currency_id" column_invisible="1" />
+                <field name="gross_wage" sum="Total" optional="show" />
+                <field name="total_deductions" sum="Total" optional="show" />
+                <field name="net_wage" sum="Total" optional="show" />
+                <field name="paid" optional="show" />
                 <field
                     name="state"
                     decoration-success="state == 'done'"
@@ -288,11 +293,23 @@
                                         decoration-danger="0 > total and parent_rule_id == False"
                                         decoration-success="total > 0 and parent_rule_id == False"
                                         readonly="1"
-                                        sum="Total"
                                     />
                                     <field name="currency_id" column_invisible="True" />
                                 </list>
                             </field>
+                            <!-- Adding up all the lines makes no sense (gross, bases and
+                                 employer contributions are not part of what is paid), so the
+                                 totals that matter are shown instead. -->
+                            <group class="oe_subtotal_footer" name="payslip_totals">
+                                <field name="currency_id" invisible="1" />
+                                <field name="gross_wage" />
+                                <field name="total_deductions" />
+                                <field
+                                    name="net_wage"
+                                    string="Net to pay"
+                                    class="oe_subtotal_footer_separator"
+                                />
+                            </group>
                         </page>
                         <page name="accounting" string="Accounting Information">
                             <group>
@@ -363,6 +380,12 @@
                     name="done"
                     domain="[('state','=','done')]"
                     help="Done Slip"
+                />
+                <filter
+                    string="Unpaid"
+                    name="unpaid"
+                    domain="[('state','=','done'),('paid','=',False)]"
+                    help="Confirmed payslips that were not paid yet"
                 />
                 <separator />
                 <filter

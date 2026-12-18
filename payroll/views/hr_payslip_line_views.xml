@@ -14,7 +14,7 @@
                 <field name="quantity" readonly="not allow_edit_payslip_lines" />
                 <field name="rate" readonly="not allow_edit_payslip_lines" />
                 <field name="amount" readonly="not allow_edit_payslip_lines" />
-                <field name="total" sum="Total" />
+                <field name="total" />
                 <field name="amount_select" column_invisible="1" />
                 <field name="register_id" column_invisible="1" />
                 <field name="payslip_run_id" optional="hide" />
@@ -86,7 +86,6 @@
                                             name="total"
                                             decoration-danger="0 > total and parent_line_id == False"
                                             decoration-success="total > 0 and parent_line_id == False"
-                                            sum="Total"
                                         />
                                         <field
                                             name="currency_id"

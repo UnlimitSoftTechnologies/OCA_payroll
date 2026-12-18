@@ -59,6 +59,8 @@
                 <field name="date_end" decoration-bf="1" />
                 <field name="activity_ids" widget="list_activity" optional="show" />
                 <field name="credit_note" />
+                <field name="currency_id" column_invisible="1" />
+                <field name="total_net" optional="show" />
                 <field
                     name="state"
                     decoration-success="state == 'close'"
@@ -135,6 +137,30 @@
                         string="Generate Payslips"
                         class="oe_highlight"
                     />
+                    <field name="slips_to_confirm_count" invisible="1" />
+                    <field name="slips_to_pay_count" invisible="1" />
+                    <button
+                        name="action_confirm_payslips"
+                        type="object"
+                        invisible="state != 'draft' or not slips_to_confirm_count"
+                        string="Confirm All"
+                        class="oe_highlight"
+                        confirm="All the payslips of the batch that are not confirmed will be confirmed. Continue?"
+                    />
+                    <button
+                        name="action_pay_payslips"
+                        type="object"
+                        invisible="not slips_to_pay_count or slips_to_confirm_count"
+                        string="Pay All"
+                        class="oe_highlight"
+                        confirm="All the confirmed payslips of the batch will be registered as paid. Continue?"
+                    />
+                    <button
+                        name="action_recompute_payslips"
+                        type="object"
+                        invisible="state != 'draft' or not slip_count"
+                        string="Recompute Payslips"
+                    />
                     <button
                         string="Set to Draft"
                         name="draft_payslip_run"
@@ -158,6 +184,18 @@
                             />
                         </button>
                         <button
+                            name="action_open_payslips"
+                            class="oe_stat_button"
+                            icon="group"
+                            type="object"
+                        >
+                            <field
+                                name="employee_count"
+                                widget="statinfo"
+                                string="Employees"
+                            />
+                        </button>
+                        <button
                             name="%(action_get_batch_payslip_lines)d"
                             class="oe_stat_button"
                             icon="payments"
@@ -172,14 +210,20 @@
                     <group>
                         <group name="period_group">
                             <label for="date_start" string="Period" />
-                            <div>
+                            <div class="d-flex align-items-center gap-2">
+                                <i
+                                    class="oi oi-lg"
+                                    data-icon="calendar_month"
+                                    title="Period"
+                                />
                                 <field
                                     name="date_start"
                                     widget="daterange"
-                                    class="oe_inline"
-                                    options="{'end_date_field': 'date_end'}"
+                                    options="{'end_date_field': 'date_end', 'always_range': True}"
                                     readonly="state != 'draft'"
+                                    required="1"
                                 />
+                                <field name="date_end" invisible="1" />
                             </div>
                             <field
                                 name="company_id"
@@ -191,8 +235,37 @@
                             <field name="credit_note" readonly="state != 'draft'" />
                         </group>
                     </group>
+                    <group name="totals" string="Totals" invisible="not slip_count">
+                        <field name="currency_id" invisible="1" />
+                        <field name="employee_count" />
+                        <field name="total_gross" />
+                        <field name="total_deductions" />
+                        <field name="total_net" class="fw-bold" />
+                        <field name="total_paid" />
+                    </group>
                     <separator string="Payslips" />
-                    <field name="slip_ids" readonly="state != 'draft'" />
+                    <!-- Only a page of the payslips is loaded here, so the form stays
+                         light with thousands of employees; the "Payslips" button opens
+                         all of them with search, filters, grouping and totals. -->
+                    <field name="slip_ids" readonly="state != 'draft'">
+                        <list limit="50">
+                            <field name="number" />
+                            <field name="employee_id" />
+                            <field name="currency_id" column_invisible="1" />
+                            <field name="gross_wage" />
+                            <field name="total_deductions" />
+                            <field name="net_wage" />
+                            <field name="paid" />
+                            <field
+                                name="state"
+                                widget="badge"
+                                decoration-success="state == 'done'"
+                                decoration-warning="state == 'verify'"
+                                decoration-info="state == 'draft'"
+                                decoration-danger="state == 'cancel'"
+                            />
+                        </list>
+                    </field>
                 </sheet>
                 <chatter />
             </form>

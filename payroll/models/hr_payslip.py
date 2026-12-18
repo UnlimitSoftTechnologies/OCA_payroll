@@ -95,6 +95,22 @@ class HrPayslip(models.Model):
         copy=False,
         default=lambda self: self.env.company,
     )
+    currency_id = fields.Many2one(related="company_id.currency_id", store=True)
+    gross_wage = fields.Monetary(
+        compute="_compute_totals",
+        store=True,
+        help="Sum of the lines of the category GROSS.",
+    )
+    total_deductions = fields.Monetary(
+        compute="_compute_totals",
+        store=True,
+        help="Sum of the lines of the category DED.",
+    )
+    net_wage = fields.Monetary(
+        compute="_compute_totals",
+        store=True,
+        help="Sum of the lines of the category NET: what the employee receives.",
+    )
     worked_days_line_ids = fields.One2many(
         "hr.payslip.worked_days",
         "payslip_id",
@@ -109,9 +125,11 @@ class HrPayslip(models.Model):
         readonly=True,
     )
     paid = fields.Boolean(
-        string="Made Payment Order ? ",
+        string="Paid",
         readonly=True,
         copy=False,
+        tracking=True,
+        help="The payment of the payslip was made.",
     )
     note = fields.Text(
         string="Internal Note",
@@ -156,6 +174,18 @@ class HrPayslip(models.Model):
     prevent_compute_on_confirm = fields.Boolean(
         "Prevent Compute on Confirm", compute="_compute_prevent_compute_on_confirm"
     )
+
+    @api.depends("line_ids.total", "line_ids.category_id")
+    def _compute_totals(self):
+        for payslip in self:
+            totals = dict.fromkeys(("GROSS", "DED", "NET"), 0.0)
+            for line in payslip.line_ids:
+                code = line.category_id.code
+                if code in totals:
+                    totals[code] += line.total
+            payslip.gross_wage = totals["GROSS"]
+            payslip.total_deductions = totals["DED"]
+            payslip.net_wage = totals["NET"]
 
     def _compute_allow_cancel_payslips(self):
         self.allow_cancel_payslips = (
@@ -204,11 +234,10 @@ class HrPayslip(models.Model):
         return self.write({"state": "draft"})
 
     def action_payslip_done(self):
-        if (
-            not self.env.context.get("without_compute_sheet")
-            and not self.prevent_compute_on_confirm
-        ):
-            self.compute_sheet()
+        if not self.env.context.get("without_compute_sheet"):
+            self.filtered(
+                lambda payslip: not payslip.prevent_compute_on_confirm
+            ).compute_sheet()
         return self.write({"state": "done"})
 
     def action_payslip_cancel(self):
