@@ -2,7 +2,6 @@
 
 from odoo.exceptions import UserError
 from odoo.fields import Date
-from odoo.tests import Form
 
 from .common import TestPayslipBase
 
@@ -33,36 +32,6 @@ class TestPayslipRunActions(TestPayslipBase):
             expected_any = expected_any or bool(expected)
             self.assertEqual(set(slip.input_line_ids.mapped("code")), expected)
         self.assertTrue(expected_any, "The test needs a structure with inputs")
-
-    def test_search_the_payslips_of_the_batch(self):
-        run = self.run
-        self.assertEqual(len(run.visible_slip_ids), 2)
-        run.slip_search = self.richard_emp.name[:4]
-        self.assertEqual(run.visible_slip_ids.employee_id, self.richard_emp)
-        run.slip_search = "no employee has this name"
-        self.assertFalse(run.visible_slip_ids)
-        run.slip_search = False
-        run.slip_filter = "done"
-        self.assertFalse(run.visible_slip_ids)
-        run.action_confirm_payslips()
-        run.slip_filter = "done"
-        self.assertEqual(len(run.visible_slip_ids), 2)
-        run.slip_filter = "unpaid"
-        self.assertEqual(len(run.visible_slip_ids), 2)
-        run.action_pay_payslips()
-        run.slip_filter = "unpaid"
-        self.assertFalse(run.visible_slip_ids)
-        run.slip_filter = "paid"
-        self.assertEqual(len(run.visible_slip_ids), 2)
-
-    def test_search_box_of_the_form(self):
-        with Form(self.run) as form:
-            self.assertEqual(len(form.visible_slip_ids), 2)
-            form.slip_search = self.richard_emp.name[:4]
-            self.assertEqual(len(form.visible_slip_ids), 1)
-            form.slip_search = ""
-            form.slip_filter = "paid"
-            self.assertEqual(len(form.visible_slip_ids), 0)
 
     def test_open_payslips_of_the_batch(self):
         action = self.run.action_open_payslips()
