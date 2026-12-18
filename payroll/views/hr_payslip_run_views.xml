@@ -247,7 +247,31 @@
                     <!-- Only a page of the payslips is loaded here, so the form stays
                          light with thousands of employees; the "Payslips" button opens
                          all of them with search, filters, grouping and totals. -->
-                    <field name="slip_ids" readonly="state != 'draft'">
+                    <div class="d-flex align-items-center gap-3 mb-2">
+                        <button
+                            name="action_open_payslips"
+                            type="object"
+                            class="btn btn-secondary"
+                            icon="search"
+                            string="Advanced search, filters and groups"
+                            help="Opens all the payslips of the batch with the search bar of Odoo: filters, grouping by department, structure, status..., totals and export."
+                        />
+                        <span class="text-muted small">
+                            The box below is a quick filter of the first payslips.
+                        </span>
+                    </div>
+                    <group>
+                        <group>
+                            <field
+                                name="slip_search"
+                                placeholder="Employee name, ID card or payslip number..."
+                            />
+                        </group>
+                        <group>
+                            <field name="slip_filter" />
+                        </group>
+                    </group>
+                    <field name="visible_slip_ids" readonly="1">
                         <list limit="50">
                             <field name="number" />
                             <field name="employee_id" />

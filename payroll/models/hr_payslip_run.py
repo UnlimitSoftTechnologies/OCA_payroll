@@ -75,6 +75,28 @@ class HrPayslipRun(models.Model):
         help="What will be paid to all the employees of the batch.",
     )
 
+    # Search box of the payslips shown in the form: the list of an x2many field has
+    # no search view, so the visible payslips are computed from these two fields.
+    slip_search = fields.Char(
+        string="Search", store=False, help="Employee name, ID card or payslip number."
+    )
+    slip_filter = fields.Selection(
+        [
+            ("all", "All"),
+            ("draft", "Draft"),
+            ("verify", "Waiting"),
+            ("done", "Done"),
+            ("unpaid", "Done, not paid"),
+            ("paid", "Paid"),
+            ("cancel", "Rejected"),
+        ],
+        string="Show",
+        default="all",
+        store=False,
+    )
+    visible_slip_ids = fields.Many2many(
+        "hr.payslip", compute="_compute_visible_slip_ids", string="Payslips"
+    )
     employee_count = fields.Integer(
         compute="_compute_slips_to_process",
         help="Number of employees with a payslip in the batch (rejected ones excluded).",
@@ -84,6 +106,35 @@ class HrPayslipRun(models.Model):
     total_paid = fields.Monetary(
         compute="_compute_totals", help="Net wage of the payslips already paid."
     )
+
+    @api.depends("slip_ids", "slip_search", "slip_filter")
+    def _compute_visible_slip_ids(self):
+        filter_domains = {
+            "draft": [("state", "=", "draft")],
+            "verify": [("state", "=", "verify")],
+            "done": [("state", "=", "done")],
+            "unpaid": [("state", "=", "done"), ("paid", "=", False)],
+            "paid": [("paid", "=", True)],
+            "cancel": [("state", "=", "cancel")],
+        }
+        for run in self:
+            # in an onchange the record is a "new" one and its id is not a real id
+            run_id = run._origin.id
+            if not run_id:
+                run.visible_slip_ids = run.slip_ids
+                continue
+            domain = [("payslip_run_id", "=", run_id)]
+            domain += filter_domains.get(run.slip_filter, [])
+            text = (run.slip_search or "").strip()
+            if text:
+                domain += [
+                    "|",
+                    "|",
+                    ("employee_id.name", "ilike", text),
+                    ("employee_id.identification_id", "ilike", text),
+                    ("number", "ilike", text),
+                ]
+            run.visible_slip_ids = self.env["hr.payslip"].search(domain)
 
     @api.depends("slip_ids.state", "slip_ids.paid")
     def _compute_slips_to_process(self):
@@ -178,8 +229,13 @@ class HrPayslipRun(models.Model):
     def action_open_payslips(self):
         self.ensure_one()
         action = self.env["ir.actions.actions"]._for_xml_id("payroll.hr_payslip_action")
-        action["domain"] = [("payslip_run_id", "=", self.id)]
-        action["context"] = {"default_payslip_run_id": self.id}
+        action["name"] = _("Payslips: %s", self.name)
+        # The batch is a facet of the search bar (not a fixed domain), so it is
+        # visible and the user can combine it with filters and groupings.
+        action["context"] = {
+            "default_payslip_run_id": self.id,
+            "search_default_payslip_run_id": self.id,
+        }
         return action
 
     def draft_payslip_run(self):

@@ -96,6 +96,15 @@ class HrPayslip(models.Model):
         default=lambda self: self.env.company,
     )
     currency_id = fields.Many2one(related="company_id.currency_id", store=True)
+    department_id = fields.Many2one(
+        "hr.department",
+        string="Department",
+        compute="_compute_department_id",
+        store=True,
+        readonly=False,
+        index=True,
+        help="Department of the employee when the payslip was created.",
+    )
     gross_wage = fields.Monetary(
         compute="_compute_totals",
         store=True,
@@ -174,6 +183,13 @@ class HrPayslip(models.Model):
     prevent_compute_on_confirm = fields.Boolean(
         "Prevent Compute on Confirm", compute="_compute_prevent_compute_on_confirm"
     )
+
+    @api.depends("employee_id")
+    def _compute_department_id(self):
+        # Only when the employee changes: a later move of the employee to another
+        # department must not rewrite the payslips of the past.
+        for payslip in self:
+            payslip.department_id = payslip.employee_id.department_id
 
     @api.depends("line_ids.total", "line_ids.category_id")
     def _compute_totals(self):
@@ -733,7 +749,20 @@ class HrPayslip(models.Model):
         # Computation of the salary input and worked_day_lines
         contracts = self.env["hr.version"].browse(contract_ids)
         worked_days_line_ids = self.get_worked_day_lines(contracts, date_from, date_to)
-        input_line_ids = self.get_inputs(contracts, date_from, date_to)
+        # The inputs come from the rules of the structure of the payslip. When this
+        # is called on an empty recordset (the batch wizard does it), there is no
+        # payslip to take the structure from, so a virtual one is used.
+        payslip = self.new(
+            {
+                "employee_id": employee.id,
+                "contract_id": contract.id,
+                "struct_id": res["value"]["struct_id"],
+                "date_from": date_from,
+                "date_to": date_to,
+                "company_id": contract.company_id.id or self.env.company.id,
+            }
+        )
+        input_line_ids = payslip.get_inputs(contracts, date_from, date_to)
         res["value"].update(
             {
                 "worked_days_line_ids": worked_days_line_ids,

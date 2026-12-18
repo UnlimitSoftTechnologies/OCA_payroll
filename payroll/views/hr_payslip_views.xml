@@ -15,6 +15,7 @@
                 <field name="gross_wage" sum="Total" optional="show" />
                 <field name="total_deductions" sum="Total" optional="show" />
                 <field name="net_wage" sum="Total" optional="show" />
+                <field name="department_id" optional="hide" />
                 <field name="paid" optional="show" />
                 <field
                     name="state"
@@ -359,6 +360,12 @@
                 <field name="contract_id" />
                 <field name="payslip_run_id" />
                 <field name="struct_id" />
+                <field name="department_id" />
+                <field
+                    name="employee_id"
+                    string="ID card"
+                    filter_domain="[('employee_id.identification_id', 'ilike', self)]"
+                />
                 <filter
                     string="My Payslips"
                     name="my_payslips"
@@ -382,11 +389,18 @@
                     help="Done Slip"
                 />
                 <filter
+                    string="Rejected"
+                    name="cancel"
+                    domain="[('state', '=', 'cancel')]"
+                />
+                <separator />
+                <filter
                     string="Unpaid"
                     name="unpaid"
                     domain="[('state','=','done'),('paid','=',False)]"
                     help="Confirmed payslips that were not paid yet"
                 />
+                <filter string="Paid" name="paid" domain="[('paid', '=', True)]" />
                 <separator />
                 <filter
                     string="Date"
@@ -422,6 +436,16 @@
                         string="Employees"
                         name="employee_id"
                         context="{'group_by':'employee_id'}"
+                    />
+                    <filter
+                        string="Department"
+                        name="department_id"
+                        context="{'group_by':'department_id'}"
+                    />
+                    <filter
+                        string="Paid"
+                        name="group_paid"
+                        context="{'group_by':'paid'}"
                     />
                     <filter
                         string="PaySlip Batch"
