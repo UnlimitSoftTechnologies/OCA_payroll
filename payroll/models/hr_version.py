@@ -52,6 +52,18 @@ class HrVersion(models.Model):
         """Default salary structure: employee, else company."""
         return employee.payroll_structure_id or self.env.company.payroll_structure_id
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        # The contract is edited from the employee form (no onchange), so the
+        # default structure is applied when the version is created.
+        for vals in vals_list:
+            if not vals.get("struct_id") and vals.get("employee_id"):
+                employee = self.env["hr.employee"].browse(vals["employee_id"])
+                structure = self._get_default_payroll_structure(employee)
+                if structure:
+                    vals["struct_id"] = structure.id
+        return super().create(vals_list)
+
     @api.onchange("employee_id")
     def _onchange_employee_id_default_structure(self):
         """Set struct_id from the default when the employee changes."""

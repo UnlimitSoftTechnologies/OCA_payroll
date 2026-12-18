@@ -18,8 +18,10 @@ class HrEmployee(models.Model):
         "hr.payroll.structure",
         string="Default Salary Structure",
         groups="hr.group_hr_user",
-        help="Set only if this employee needs a different structure than "
-        "the company default; leave empty otherwise.",
+        help="Structure given to the new contracts of this employee. Set it "
+        "only if this employee needs a different structure than the company "
+        "default; leave empty otherwise. Changing it does not modify the "
+        "Salary Structure of the existing contracts.",
     )
 
     # The contract data lives in hr.version since Odoo 19; expose the payroll

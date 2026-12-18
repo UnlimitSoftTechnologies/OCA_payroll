@@ -5,6 +5,11 @@
         <field name="model">hr.employee</field>
         <field name="inherit_id" ref="hr.view_employee_form" />
         <field name="arch" type="xml">
+            <!-- "Pay Category" (structure type) is not used by this payroll: the
+                Salary Structure below already defines how the employee is paid. -->
+            <field name="structure_type_id" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </field>
             <field name="structure_type_id" position="after">
                 <field name="schedule_pay" />
                 <field name="struct_id" />
