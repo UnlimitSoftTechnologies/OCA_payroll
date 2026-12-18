@@ -11,6 +11,9 @@
     "author": "Nimarosa, Odoo Community Association (OCA)",
     "depends": ["payroll", "hr_holidays", "calendar_public_holiday"],
     "data": [],
-    "installable": True,
+    # Not installable in Odoo 20: the "calendar_public_holiday" dependency is not
+    # available and the public holidays are now global resource.calendar.leaves,
+    # which payroll already reports as leave days in the worked days lines.
+    "installable": False,
     "maintainers": ["nimarosa"],
 }

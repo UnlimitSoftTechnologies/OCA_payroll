@@ -3,14 +3,13 @@
 from odoo import _, api, fields, models
 
 
-class HrContract(models.Model):
+class HrVersion(models.Model):
     """
-    Employee contract based on the visa, work permits
-    allows to configure different Salary structure
+    Employee version (the contract data in Odoo 19+) used to configure
+    the salary structure and the pay schedule.
     """
 
-    _inherit = "hr.contract"
-    _description = "Employee Contract"
+    _inherit = "hr.version"
 
     struct_id = fields.Many2one("hr.payroll.structure", string="Salary Structure")
     # bi-weekly: every two weeks (26 payslips a year); semi-monthly: twice a
@@ -31,9 +30,13 @@ class HrContract(models.Model):
         default="monthly",
         help="Defines the frequency of the wage payment.",
     )
-    resource_calendar_id = fields.Many2one(
-        required=True, help="Employee's working schedule."
-    )
+    @api.model
+    def _get_whitelist_fields_from_template(self):
+        whitelist = super()._get_whitelist_fields_from_template()
+        for field_name in ("schedule_pay", "struct_id"):
+            if field_name not in whitelist:
+                whitelist.append(field_name)
+        return whitelist
 
     def get_all_structures(self):
         """
@@ -52,10 +55,10 @@ class HrContract(models.Model):
     @api.onchange("employee_id")
     def _onchange_employee_id_default_structure(self):
         """Set struct_id from the default when the employee changes."""
-        for contract in self:
-            structure = self._get_default_payroll_structure(contract.employee_id)
+        for version in self:
+            structure = self._get_default_payroll_structure(version.employee_id)
             if structure:
-                contract.struct_id = structure.id
+                version.struct_id = structure.id
 
     @api.onchange("struct_id")
     def _onchange_struct_id_default_warning(self):

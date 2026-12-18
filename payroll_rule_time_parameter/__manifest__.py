@@ -4,7 +4,7 @@
     "author": "nimarosa, appstogrow, Odoo Community Association (OCA)",
     "category": "Payroll",
     "data": [
-        "security/ir.model.access.csv",
+        "security/ir.access.csv",
         "views/base_time_parameter_views.xml",
     ],
     "depends": [

@@ -62,7 +62,7 @@
                     filter_domain="['|',('name','ilike',self),('code','ilike',self)]"
                 />
                 <field name="parent_id" />
-                <group expand="0" string="Group By">
+                <group>
                     <filter
                         string="Parent Category"
                         name="group_parent"

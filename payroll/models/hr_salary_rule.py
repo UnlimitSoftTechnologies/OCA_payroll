@@ -70,7 +70,7 @@ class HrSalaryRule(models.Model):
 # payslip: hr.payslip object
 # payslips: object containing payslips (browsable)
 # employee: hr.employee object
-# contract: hr.contract object
+# contract: hr.version object
 # rules: object containing the rules code (previously computed)
 # categories: object containing the computed salary rule categories
 #    (sum of amount of all rules belonging to that category).
@@ -122,7 +122,7 @@ class HrSalaryRule(models.Model):
 # payslip: hr.payslip object
 # payslips: object containing payslips (browsable)
 # employee: hr.employee object
-# contract: hr.contract object
+# contract: hr.version object
 # rules: object containing the rules code (previously computed)
 # categories: object containing the computed salary rule categories
 #    (sum of amount of all rules belonging to that category).
@@ -191,7 +191,7 @@ class HrSalaryRule(models.Model):
                     ("payslip", _("current payslip object data (hr.payslip)")),
                     ("payslips", _("payslips data (Payslips - Browsable Object)")),
                     ("employee", _("current employee object data (hr.employee)")),
-                    ("contract", _("current contract object data (hr.contract)")),
+                    ("contract", _("current contract object data (hr.version)")),
                     ("rules", _("the rules code (previously computed)")),
                     (
                         "categories",
@@ -323,7 +323,7 @@ class HrSalaryRule(models.Model):
         require = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param("payroll.require_code_and_category")
+            .get_bool("payroll.require_code_and_category")
         )
         self.require_code_and_category = require
         return require
@@ -338,7 +338,7 @@ class HrSalaryRule(models.Model):
         """
         self.ensure_one()
         method = f"_compute_rule_{self.amount_select}"
-        result = api.call_kw(self, method, [self.ids, localdict], {})
+        result = getattr(self, method)(localdict)
 
         # Ensure quantity, rate, and amount are floats.
         for key in ("quantity", "rate", "amount"):
@@ -386,7 +386,7 @@ class HrSalaryRule(models.Model):
 
     def _compute_rule_code(self, localdict):
         try:
-            safe_eval(self.amount_python_compute, localdict, mode="exec", nocopy=True)
+            safe_eval(self.amount_python_compute, localdict, mode="exec")
         except Exception as ex:
             exc_text = "".join(traceback.format_exception(ex))
             raise UserError(
@@ -420,17 +420,17 @@ Here is the error received:
 
     def _satisfy_condition(self, localdict):
         """
-        @param contract_id: id of hr.contract to be tested
+        @param contract_id: id of hr.version to be tested
         @return: returns True if the given rule match the condition for the
                  given contract. Return False otherwise.
         """
         self.ensure_one()
         method = f"_satisfy_condition_{self.condition_select}"
         if self.parent_rule_id:
-            current_result = api.call_kw(self, method, [self.ids, localdict], {})
+            current_result = getattr(self, method)(localdict)
             parent_result = self.parent_rule_id._satisfy_condition(localdict)
             return current_result and parent_result
-        return api.call_kw(self, method, [self.ids, localdict], {})
+        return getattr(self, method)(localdict)
 
     def _satisfy_condition_none(self, localdict):
         return True
@@ -452,7 +452,7 @@ Here is the error received:
 
     def _satisfy_condition_python(self, localdict):
         try:
-            safe_eval(self.condition_python, localdict, mode="exec", nocopy=True)
+            safe_eval(self.condition_python, localdict, mode="exec")
         except Exception as ex:
             exc_text = "".join(traceback.format_exception(ex))
             raise UserError(

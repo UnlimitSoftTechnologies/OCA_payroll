@@ -52,7 +52,7 @@ class HrPayrollStructure(models.Model):
         require = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param("payroll.require_code_and_category")
+            .get_bool("payroll.require_code_and_category")
         )
         self.require_code = require
         return require
@@ -62,7 +62,6 @@ class HrPayrollStructure(models.Model):
         if self._has_cycle():
             raise ValidationError(_("You cannot create a recursive salary structure."))
 
-    @api.returns("self", lambda value: value.id)
     def copy(self, default=None):
         self.ensure_one()
         default = dict(default or {}, code=_("%s (copy)") % self.code)

@@ -22,6 +22,21 @@ class HrEmployee(models.Model):
         "the company default; leave empty otherwise.",
     )
 
+    # The contract data lives in hr.version since Odoo 19; expose the payroll
+    # fields on the employee like the core does for wage or structure_type_id.
+    struct_id = fields.Many2one(
+        readonly=False,
+        related="version_id.struct_id",
+        inherited=True,
+        groups="hr.group_hr_user",
+    )
+    schedule_pay = fields.Selection(
+        readonly=False,
+        related="version_id.schedule_pay",
+        inherited=True,
+        groups="hr.group_hr_user",
+    )
+
     def _compute_payslip_count(self):
         for employee in self:
             employee.payslip_count = len(employee.slip_ids)

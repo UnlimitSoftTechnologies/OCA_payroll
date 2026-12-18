@@ -20,7 +20,7 @@ class TestTimeParameter(TransactionCase):
         cls.employee = cls.env["hr.employee"].create(
             {
                 "name": "Richard",
-                "gender": "male",
+                "sex": "male",
                 "birthday": "1984-05-01",
                 "country_id": cls.env.ref("base.be").id,
             }

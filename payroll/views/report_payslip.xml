@@ -59,7 +59,7 @@
                                     <strong>Bank Account</strong>
                                 </td>
                                 <td>
-                                    <span t-field="o.employee_id.bank_account_id" />
+                                    <span t-field="o.employee_id.primary_bank_account_id" />
                                 </td>
                             </tr>
                             <tr>
@@ -103,13 +103,13 @@
                                     </td>
                                     <td>
                                         <span
-                                            t-esc="line.amount"
+                                            t-out="line.amount"
                                             t-options='{"widget": "monetary", "display_currency": o.company_id.currency_id}'
                                         />
                                     </td>
                                     <td>
                                         <span
-                                            t-esc="line.total"
+                                            t-out="line.total"
                                             t-options='{"widget": "monetary", "display_currency": o.company_id.currency_id}'
                                         />
                                     </td>

@@ -119,7 +119,7 @@ class HrPayslip(models.Model):
         tracking=True,
     )
     contract_id = fields.Many2one(
-        "hr.contract",
+        "hr.version",
         string="Contract",
         readonly=True,
         tracking=True,
@@ -161,14 +161,14 @@ class HrPayslip(models.Model):
         self.allow_cancel_payslips = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param("payroll.allow_cancel_payslips")
+            .get_bool("payroll.allow_cancel_payslips")
         )
 
     def _compute_prevent_compute_on_confirm(self):
         self.prevent_compute_on_confirm = (
             self.env["ir.config_parameter"]
             .sudo()
-            .get_param("payroll.prevent_compute_on_confirm")
+            .get_bool("payroll.prevent_compute_on_confirm")
         )
 
     @api.depends("line_ids", "hide_child_lines", "hide_invisible_lines")
@@ -267,12 +267,12 @@ class HrPayslip(models.Model):
         }
         return res
 
-    def unlink(self):
+    @api.ondelete(at_uninstall=False)
+    def _unlink_except_draft_cancel(self):
         if any(self.filtered(lambda payslip: payslip.state not in ("draft", "cancel"))):
             raise UserError(
                 _("You cannot delete a payslip which is not draft or cancelled")
             )
-        return super().unlink()
 
     def compute_sheet(self):
         for payslip in self:
@@ -306,10 +306,8 @@ class HrPayslip(models.Model):
         ):
             day_from = datetime.combine(date_from, time.min)
             day_to = datetime.combine(date_to, time.max)
-            day_contract_start = datetime.combine(contract.date_start, time.min)
-            # Support for the hr_public_holidays module.
-            contract = contract.with_context(
-                employee_id=self.employee_id.id, exclude_public_holidays=True
+            day_contract_start = datetime.combine(
+                contract.date_start or date_from, time.min
             )
             # only use payslip day_from if it's greather than contract start date
             if day_from < day_contract_start:
@@ -329,30 +327,21 @@ class HrPayslip(models.Model):
         of the payslip. One record per leave type.
         """
         leaves_positive = (
-            self.env["ir.config_parameter"].sudo().get_param("payroll.leaves_positive")
+            self.env["ir.config_parameter"].sudo().get_bool("payroll.leaves_positive")
         )
         leaves = {}
         calendar = contract.resource_calendar_id
-        tz = timezone(calendar.tz)
-        day_leave_intervals = contract.employee_id.list_leaves(
-            day_from, day_to, calendar=contract.resource_calendar_id
-        )
-        for day, hours, leave in day_leave_intervals:
-            holiday = leave[:1].holiday_id
+        tz = timezone(contract.tz or contract.employee_id.tz or "UTC")
+        for day, hours, leave in self._list_leave_intervals_per_day(
+            contract, day_from, day_to
+        ):
+            work_entry_type = leave[:1].work_entry_type_id
             current_leave_struct = leaves.setdefault(
-                holiday.holiday_status_id,
+                work_entry_type,
                 {
-                    "name": holiday.holiday_status_id.name or _("Global Leaves"),
-                    "sequence": (
-                        holiday.holiday_status_id.work_entry_type_id.sequence
-                        if holiday.holiday_status_id.work_entry_type_id
-                        else 5
-                    ),
-                    "code": (
-                        holiday.holiday_status_id.work_entry_type_id.code
-                        if holiday.holiday_status_id.work_entry_type_id
-                        else "GLOBAL"
-                    ),
+                    "name": work_entry_type.name or _("Global Leaves"),
+                    "sequence": work_entry_type.sequence if work_entry_type else 5,
+                    "code": work_entry_type.code if work_entry_type else "GLOBAL",
                     "number_of_days": 0.0,
                     "number_of_hours": 0.0,
                     "contract_id": contract.id,
@@ -373,6 +362,53 @@ class HrPayslip(models.Model):
                 else:
                     current_leave_struct["number_of_days"] -= hours / work_hours
         return leaves.values()
+
+    @api.model
+    def _list_leave_intervals_per_day(self, contract, day_from, day_to):
+        """List the leave time of the contract's employee, one entry per day
+        and per resource.calendar.leaves record.
+
+        Since Odoo 19 the employee has no ``list_leaves()`` anymore (hr.leave
+        creates ``resource.calendar.leaves`` records, which also carry the
+        time type), so the intervals are read straight from the calendar.
+
+        @return: list of tuples (day, hours, resource.calendar.leaves)
+        """
+        calendar = contract.resource_calendar_id
+        resource = contract.employee_id.resource_id
+        tz = timezone(contract.tz or contract.employee_id.tz or "UTC")
+        day_from = tz.localize(day_from)
+        day_to = tz.localize(day_to)
+        resources_per_tz = resource._get_resources_per_tz()
+        # Only the leave time that falls into the working time of the calendar
+        # counts as leave time (a leave lasting a whole day must not count
+        # the lunch break, for instance).
+        attendance_intervals = list(
+            calendar._attendance_intervals_batch(day_from, day_to, resources_per_tz)[
+                resource.id
+            ]
+        )
+        leave_intervals = calendar._leave_intervals_batch(
+            day_from, day_to, resources_per_tz
+        )[resource.id]
+        hours_per_leave_day = {}
+        for leave_start, leave_stop, leave in leave_intervals:
+            for att_start, att_stop, _att in attendance_intervals:
+                start = max(leave_start, att_start)
+                stop = min(leave_stop, att_stop)
+                if start >= stop:
+                    continue
+                key = (start.date(), leave)
+                hours_per_leave_day[key] = (
+                    hours_per_leave_day.get(key, 0.0)
+                    + (stop - start).total_seconds() / 3600.0
+                )
+        return [
+            (day, hours, leave)
+            for (day, leave), hours in sorted(
+                hours_per_leave_day.items(), key=lambda item: item[0][0]
+            )
+        ]
 
     def _compute_worked_days(self, contract, day_from, day_to):
         """
@@ -432,7 +468,7 @@ class HrPayslip(models.Model):
         under the `payroll.` prefix.
 
         This method is evaluated once per payslip.
-        :param contracts: Recordset of all hr.contract records in this payslip
+        :param contracts: Recordset of all hr.version records in this payslip
         :return: a dictionary of discreet values and/or Browsable Objects
         """
         self.ensure_one()
@@ -452,8 +488,8 @@ class HrPayslip(models.Model):
 
         This method is evaluated once for every contract in the payslip.
 
-        :param contract: The current hr.contract being processed
-        :param contracts: Recordset of all hr.contract records in this payslip
+        :param contract: The current hr.version being processed
+        :param contracts: Recordset of all hr.version records in this payslip
         :return: a dictionary of discreet values and/or Browsable Objects
         """
         self.ensure_one()
@@ -507,11 +543,14 @@ class HrPayslip(models.Model):
 
     def _get_salary_rules(self):
         "Return rules for the Paylips, sorted by sequence"
+        # Only compute rules when there is at least one valid contract in the period
+        contracts = self._get_employee_contracts()
+        if not contracts:
+            return self.env["hr.salary.rule"]
         current_structure = self.struct_id
         if current_structure:
             structures = current_structure.get_structure_with_parents()
         else:
-            contracts = self._get_employee_contracts()
             structures = contracts.struct_id.get_structure_with_parents()
         return structures.get_all_rules()
 
@@ -620,6 +659,9 @@ class HrPayslip(models.Model):
     def get_payslip_vals(
         self, date_from, date_to, employee_id=False, contract_id=False, struct_id=False
     ):
+        # Normalize incoming dates (callers may pass datetimes)
+        date_from = fields.Date.to_date(date_from) if date_from else date_from
+        date_to = fields.Date.to_date(date_to) if date_to else date_to
         # Initial default values for generated payslips
         employee = self.env["hr.employee"].browse(employee_id)
         res = {
@@ -638,17 +680,17 @@ class HrPayslip(models.Model):
         # We check if contract_id is present, if not we fill with the
         # first contract of the employee. If not contract present, we return.
         if not self.env.context.get("contract"):
-            contract_ids = employee.contract_id.ids
+            contract_ids = employee.version_id.ids
         else:
             if contract_id:
                 contract_ids = [contract_id]
             else:
                 contract_ids = employee._get_contracts(
-                    date_from=date_from, date_to=date_to
-                ).ids
+                    date_start=date_from, date_end=date_to
+                )[employee.id].ids
         if not contract_ids:
             return res
-        contract = self.env["hr.contract"].browse(contract_ids[0])
+        contract = self.env["hr.version"].browse(contract_ids[0])
         res["value"].update({"contract_id": contract.id})
         # We check if struct_id is already filled, otherwise we assign the contract struct. # noqa: E501
         # If contract don't have a struct, we return.
@@ -660,7 +702,7 @@ class HrPayslip(models.Model):
                 return res
             res["value"].update({"struct_id": struct.id})
         # Computation of the salary input and worked_day_lines
-        contracts = self.env["hr.contract"].browse(contract_ids)
+        contracts = self.env["hr.version"].browse(contract_ids)
         worked_days_line_ids = self.get_worked_day_lines(contracts, date_from, date_to)
         input_line_ids = self.get_inputs(contracts, date_from, date_to)
         res["value"].update(
@@ -684,14 +726,18 @@ class HrPayslip(models.Model):
         return localdict
 
     def _get_employee_contracts(self):
-        contracts = self.env["hr.contract"]
+        contracts = self.env["hr.version"]
         for payslip in self:
             if payslip.contract_id.ids:
-                contracts |= payslip.contract_id
+                # only keep the contract if it overlaps the payslip period
+                if payslip.contract_id._is_overlapping_period(
+                    payslip.date_from, payslip.date_to
+                ):
+                    contracts |= payslip.contract_id
             else:
                 contracts |= payslip.employee_id._get_contracts(
-                    date_from=payslip.date_from, date_to=payslip.date_to
-                )
+                    date_start=payslip.date_from, date_end=payslip.date_to
+                )[payslip.employee_id.id]
         return contracts
 
     @api.onchange("struct_id")
@@ -736,7 +782,7 @@ class HrPayslip(models.Model):
                 contract_ids = payslip._get_employee_contracts().ids
                 if not contract_ids:
                     continue
-                payslip.contract_id = payslip.env["hr.contract"].browse(contract_ids[0])
+                payslip.contract_id = payslip.env["hr.version"].browse(contract_ids[0])
             # Assign struct_id automatically when the user don't selected one.
             if not payslip.struct_id and not payslip.env.context.get("struct_id"):
                 if not payslip.contract_id.struct_id:
